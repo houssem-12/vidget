@@ -1,0 +1,8 @@
+build/
+*.click
+__pycache__/
+*.pyc
+.clickable/
+.vscode/
+.idea/
+cookies.txt

@@ -1,0 +1,7 @@
+singleton Theme 1.0 Theme.qml
+Chip 1.0 Chip.qml
+PrimaryButton 1.0 PrimaryButton.qml
+Card 1.0 Card.qml
+Bar 1.0 Bar.qml
+Toggle 1.0 Toggle.qml
+VIcon 1.0 VIcon.qml

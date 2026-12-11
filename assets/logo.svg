@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7C5CFF"/>
+      <stop offset="0.6" stop-color="#5B3FE6"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="60" fill="url(#bg)"/>
+  <rect width="256" height="128" rx="60" fill="url(#shine)"/>
+  <!-- soft play-button disc behind the arrow -->
+  <circle cx="128" cy="116" r="62" fill="#ffffff" fill-opacity="0.14"/>
+  <!-- download arrow -->
+  <path d="M128 72v70M98 114l30 30 30-30" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- tray -->
+  <path d="M80 186h96" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round"/>
+</svg>

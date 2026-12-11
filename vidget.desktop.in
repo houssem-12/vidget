@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Vidget
+Comment=Video & audio downloader
+Exec=qmlscene qml/Main.qml
+Icon=assets/icon.png
+Terminal=false
+Type=Application
+X-Lomiri-Touch=true
+X-Ubuntu-Touch=true
