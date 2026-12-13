@@ -1,6 +1,7 @@
 import QtQuick 2.12
 import QtQuick.Layouts 1.3
 import Lomiri.Components 1.3
+import Lomiri.Content 1.3
 import io.thp.pyotherside 1.5
 import Qt.labs.settings 1.0
 import "components"
@@ -39,6 +40,35 @@ MainView {
 
     property int layoutDirection: lang === "ar" ? Qt.RightToLeft : Qt.LeftToRight
     function tr(k) { return S.t(k, lang) }
+    property string exportPath: ""
+    property string exportKind: "video"
+    property var exportQueue: []
+    property var activeTransfer: null
+    property string exportMsg: ""
+    Connections {
+        target: root.activeTransfer
+        ignoreUnknownSignals: true
+        onStateChanged: {
+            var n = ["created", "initiated", "in progress", "charged", "collected", "aborted", "finalized"]
+            root.exportMsg = "Transfer: " + (n[root.activeTransfer.state] || root.activeTransfer.state)
+            exportMsgTimer.restart()
+        }
+    }
+    Timer { id: exportMsgTimer; interval: 6000; onTriggered: root.exportMsg = "" }
+    Text {
+        z: 999; visible: root.exportMsg !== ""; text: root.exportMsg; color: Theme.text
+        anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: units.gu(3)
+        font.pixelSize: units.dp(13)
+    }
+    function exportFile(path, kind) {
+        if (exportLayer.visible) { exportQueue.push([path, kind]); return }
+        exportPath = path; exportKind = kind === "audio" ? "audio" : "video"; exportLayer.visible = true
+    }
+    function exportDone() {
+        exportLayer.visible = false
+        if (exportQueue.length) { var n = exportQueue.shift(); exportFile(n[0], n[1]) }
+    }
+    Component { id: exportItemComp; ContentItem {} }
 
     Settings { id: ui; property alias lang: root.lang }
 
@@ -57,10 +87,11 @@ MainView {
                 var i = jobIndex(j.id)
                 if (i < 0) {
                     jobs.insert(0, { jid: j.id, url: "", title: "", mode: "video", st: "queued", pct: 0,
-                                     speed: "", eta: "", size: "", file: "", err: "", detail: "" })
+                                     speed: "", eta: "", size: "", file: "", fsize: "", err: "", detail: "" })
                     i = 0
                 }
                 for (var k in j) { if (k !== "id") jobs.setProperty(i, k, j[k]) }
+                if (j.st === "done" && j.file) root.exportFile(j.file, jobs.get(i).mode)
             })
             setHandler("info", function (r) {
                 if (r.req !== root.reqId) return
@@ -382,12 +413,12 @@ MainView {
                                         Chip { visible: st === "failed" || st === "cancelled"; text: root.tr("retry")
                                             onClicked: { var u = url, m = mode; jobs.remove(index)
                                                 py.call("backend.start_download", [{ url: u, mode: m, quality: "best", afmt: root.afmt }], function () {}) } }
-                                        Chip { visible: st === "done" && file !== ""; text: root.tr("open")
-                                            onClicked: Qt.openUrlExternally("file://" + file.substring(0, file.lastIndexOf("/"))) }
+                                        Chip { visible: st === "done" && file !== ""; text: root.tr("export")
+                                            onClicked: root.exportFile(file, mode) }
                                         Chip { visible: !active; text: "✕"; onClicked: jobs.remove(index) }
                                     }
-                                    Text { visible: st === "done" && file !== ""; width: parent.width; color: Theme.sub; font.pixelSize: units.dp(11)
-                                        text: root.tr("saved_to") + ": " + file; elide: Text.ElideMiddle }
+                                                                        Text { visible: st === "done" && file !== ""; width: parent.width; color: Theme.sub; font.pixelSize: units.dp(11)
+                                        text: root.tr("where") + "\n" + file + "  (" + fsize + ")"; wrapMode: Text.WrapAnywhere }
                                     Text { visible: st === "failed" && detail !== ""; width: parent.width; color: Theme.sub; font.pixelSize: units.dp(11)
                                         text: detail; wrapMode: Text.WrapAnywhere; maximumLineCount: 6; elide: Text.ElideRight }
                                 }
@@ -497,8 +528,9 @@ MainView {
                                 x: Theme.pad; y: Theme.pad; width: parent.width - 2 * Theme.pad; spacing: units.gu(1)
                                 Text { width: parent.width; text: root.tr("folders"); color: Theme.text; font.pixelSize: units.dp(15); font.bold: true
                                     horizontalAlignment: root.lang === "ar" ? Text.AlignRight : Text.AlignLeft }
-                                Text { width: parent.width; text: root.tr("video_dir") + ": " + root.cfg.video_dir; color: Theme.sub; font.pixelSize: units.dp(12); elide: Text.ElideMiddle }
-                                Text { width: parent.width; text: root.tr("audio_dir") + ": " + root.cfg.audio_dir; color: Theme.sub; font.pixelSize: units.dp(12); elide: Text.ElideMiddle }
+                                Text { width: parent.width; text: root.tr("video_dir") + ": " + root.cfg.video_dir; color: Theme.sub; font.pixelSize: units.dp(12); wrapMode: Text.WrapAnywhere }
+                                Text { width: parent.width; text: root.tr("audio_dir") + ": " + root.cfg.audio_dir; color: Theme.sub; font.pixelSize: units.dp(12); wrapMode: Text.WrapAnywhere }
+                                Text { width: parent.width; text: root.tr("where"); color: Theme.text; font.pixelSize: units.dp(12); wrapMode: Text.Wrap }
                             }
                         }
                     }
@@ -537,6 +569,26 @@ MainView {
                     }
                 }
             }
+        }
+    }
+
+    Rectangle {
+        id: exportLayer
+        anchors.fill: parent; visible: false; z: 1000; color: Theme.bg
+        ContentPeerPicker {
+            anchors.fill: parent
+            showTitle: true
+            handler: ContentHandler.Destination
+            contentType: root.exportKind === "audio" ? ContentType.Music : ContentType.Videos
+            onPeerSelected: {
+                peer.selectionType = ContentTransfer.Single
+                root.exportMsg = ""
+                root.activeTransfer = peer.request()
+                root.activeTransfer.items = [exportItemComp.createObject(root, { "url": "file://" + encodeURI(root.exportPath).replace(/#/g, "%23").replace(/\?/g, "%3F") })]
+                root.activeTransfer.state = ContentTransfer.Charged
+                root.exportDone()
+            }
+            onCancelPressed: root.exportDone()
         }
     }
 }

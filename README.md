@@ -19,11 +19,11 @@ Video and audio downloader for Ubuntu Touch, built on [yt-dlp](https://github.co
 
 ```
 pip install clickable-ut
-clickable build --arch arm64 --skip-review
-clickable install --arch arm64
+clickable build
+clickable install
 ```
 
-`--skip-review` is needed because the app is `unconfined`: it runs the binaries it downloads.
+Runs confined (policy groups: networking, content_exchange). Saved files live in the app folder; export them from the app with "Save / share" (Content Hub).
 Preview on desktop: `clickable desktop`.
 
 ## Cookies

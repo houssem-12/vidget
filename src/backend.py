@@ -29,6 +29,8 @@ UA = "Vidget/1.0 (Ubuntu Touch)"
 HOME = os.path.expanduser("~")
 
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share"), APP_ID)
+CACHE_HOME = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), APP_ID)
+SAVED = os.path.join(CACHE_HOME, "saved")
 ENGINE = os.path.join(DATA, "engine")
 TMP = os.path.join(DATA, "tmp")
 PARTIAL = os.path.join(DATA, "partial")
@@ -61,8 +63,8 @@ DEFAULTS = {
     "lang": "auto",
     "auto_update": True,
     "last_check": 0,
-    "video_dir": os.path.join(HOME, "Videos", "Vidget"),
-    "audio_dir": os.path.join(HOME, "Music", "Vidget"),
+    "video_dir": os.path.join(SAVED, "video"),
+    "audio_dir": os.path.join(SAVED, "audio"),
 }
 
 ENGINE_LOCK = threading.RLock()
@@ -113,6 +115,9 @@ def _write_json(path, obj):
 def load_settings():
     s = dict(DEFAULTS)
     s.update(_read_json(SETTINGS_FILE, {}))
+    for k in ("video_dir", "audio_dir"):
+        if not str(s.get(k, "")).startswith(SAVED + os.sep):
+            s[k] = DEFAULTS[k]
     return s
 
 
@@ -259,6 +264,14 @@ def _download(url, dest, tool, label):
     return h.hexdigest()
 
 
+def _note(text):
+    try:
+        with open(os.path.join(DATA, "last-error.txt"), "a", encoding="utf-8") as f:
+            f.write(text[:500] + "\n")
+    except OSError:
+        pass
+
+
 def _smoke(path, args):
     try:
         r = subprocess.run([path] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -303,6 +316,7 @@ def install_tool(name, force=False):
                 os.chmod(new, 0o755)
                 ok, out = _smoke(new, ["--version"])
                 if not ok:
+                    _note("smoke " + name + ": " + str(out))
                     os.remove(new)
                     raise EngineError("smoke_failed")
                 _swap(new, dest)
@@ -315,6 +329,7 @@ def install_tool(name, force=False):
                 os.chmod(new, 0o755)
                 ok, out = _smoke(new, ["--version"])
                 if not ok:
+                    _note("smoke " + name + ": " + str(out))
                     os.remove(new)
                     raise EngineError("smoke_failed")
                 _swap(new, dest)
@@ -554,8 +569,9 @@ def build_download_args(opts, outdir):
           "--progress-template", "postprocess:VGQ|%(progress.postprocessor)s",
           "--print", "before_dl:VGT|%(title)s",
           "--print", "after_move:VGF|%(filepath)s",
+          "--restrict-filenames",
           "-P", outdir, "-P", "temp:" + PARTIAL,
-          "-o", "%(title).100B [%(id)s].%(ext)s"]
+          "-o", "%(title).60B [%(id)s].%(ext)s"]
     if mode == "audio":
         if has_ff:
             a += ["-f", "ba/b", "-x", "--audio-format", afmt, "--audio-quality", "0", "--embed-metadata"]
@@ -675,7 +691,12 @@ def _run_job(jid, opts):
                 _emit(jid, st="cancelled", speed="", eta="")
                 return
             if rc == 0:
-                _emit(jid, st="done", pct=100, speed="", eta="", file=outfile, err="")
+                try:
+                    fsize = fmt_bytes(os.path.getsize(outfile)) if outfile else ""
+                except OSError:
+                    fsize = "missing"
+                _note("done file=%s size=%s outdir=%s" % (outfile, fsize, outdir))
+                _emit(jid, st="done", pct=100, speed="", eta="", file=outfile, fsize=fsize, err="")
                 return
             if not healed and HEAL_RE.search(last_err):
                 _emit(jid, st="downloading", speed="", eta="", err="updating")
